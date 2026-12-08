@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Octo batches data from different robots</title>
+<style>
+:root{color-scheme:light;--ink:#203138;--muted:#4d646b;--paper:#fbfcfa;--line:#cfdbd7;--blue:#245770;--blue-bg:#eaf4f8;--gold:#80531d;--gold-bg:#faf0dc;--green:#286047;--green-bg:#edf6ed;--mono:"IBM Plex Mono",ui-monospace,monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.52 "DM Sans",system-ui,sans-serif}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer}:focus-visible{outline:3px solid #527bb0;outline-offset:3px}a{color:var(--blue);text-underline-offset:3px}h1,h2,h3,p,figure{margin:0}p{max-width:90ch}
+main{max-width:1430px;margin:auto;padding:18px clamp(12px,3vw,38px) 30px}.back{font-size:.88rem}.headrow{margin:7px 0 14px;display:flex;gap:10px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}.headrow h1{font-size:clamp(1.9rem,4.5vw,3rem);line-height:1.13;letter-spacing:-.052em}.headrow p{color:var(--muted);margin-top:6px}.btn{border:1px solid #a2b9af;border-radius:6px;background:white;padding:6px 10px;min-height:38px}.primary{color:#fff;background:#244653;border-color:#244653}
+.workspace{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr);gap:13px;align-items:start}.diagram{border:1px solid var(--line);border-radius:9px;padding:11px;background:#f7faf8;background-image:radial-gradient(#d7e1dd .75px,transparent .75px);background-size:14px 14px}.diagram header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-bottom:6px}.diagram header small,.quiet{color:var(--muted)}
+.blue{--tone:var(--blue);--tint:var(--blue-bg)}.gold{--tone:var(--gold);--tint:var(--gold-bg)}.green{--tone:var(--green);--tint:var(--green-bg)}
+.node{display:block;width:100%;min-height:51px;background:#fff;border:1px solid #b0c6bf;border-radius:6px;text-align:left;padding:6px 8px;font-size:.92rem;line-height:1.24;transition:background .17s}.node:hover,.node[aria-pressed=true]{background:var(--tint,#f0f4f0)}.node b,.node small{display:block}.node small{font-size:.75rem;color:#416067;margin-top:3px}.node[aria-pressed=true]{border-color:var(--tone,var(--blue));box-shadow:inset 3px 0 var(--tone,var(--blue))}
+.center{max-width:405px;margin:auto;text-align:center}.sources,.branches{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}.sources{grid-template-columns:repeat(4,minmax(0,1fr))}
+.merge,.fork{height:16px;position:relative;color:#73969a}.merge:before,.fork:before{content:"";position:absolute;left:25%;right:25%;top:0;height:8px;border:1px solid currentColor;border-top:0}.merge.from-sources:before{left:12.5%;right:12.5%}.merge.from-sources span{position:absolute;left:37.5%;right:37.5%;height:9px;border-inline:1px solid currentColor}.merge:after,.fork:after{content:"";position:absolute;left:50%;top:8px;height:8px;border-left:1px solid currentColor}.fork{transform:scaleY(-1)}
+.arrow{display:block;height:14px;width:1px;background:#749397;position:relative;margin:auto}.arrow:after{content:"";position:absolute;border:4px solid transparent;border-top-color:#749397;bottom:-4px;left:-3.5px}.break{padding-left:6px;margin:9px 0 5px;border-bottom:1px dashed #a9bfba;font-size:.8rem;color:var(--blue)}
+.inspect{border:1px solid var(--line);border-radius:9px;background:white;padding:13px clamp(10px,1.8vw,18px);min-width:0}.inspect-head{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:6px}.inspect-head small{font:650 .74rem var(--mono);color:var(--muted);text-transform:uppercase}.inspect-head a{display:none;font-size:.82rem}.inspect h2{font-size:clamp(1.2rem,2.3vw,1.7rem);line-height:1.15;letter-spacing:-.026em}.detail{display:grid;gap:9px;margin-top:8px}.lead{color:var(--muted)}.code{font: .84rem/1.4 var(--mono);background:#edf4ef;border-radius:4px;padding:3px 6px}.math{font:500 .85rem/1.5 var(--mono);overflow-wrap:anywhere}.box{background:var(--tint,#f3f7f3);padding:7px 9px;border-left:3px solid var(--tone,#a8beb1);border-radius:4px}.box h3{font-size:.97rem;color:var(--tone,var(--ink))}.box p+p{margin-top:5px}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.tools label{font-weight:650}.tools select{max-width:100%;border:1px solid #a8bbb2;padding:5px 8px;border-radius:6px;background:white}.scroll{overflow:auto}.grid{border-collapse:collapse;width:100%;font-size:.83rem}.grid caption{text-align:left;font-weight:680;margin-bottom:4px}.grid th,.grid td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.grid th[scope=col]{color:var(--muted);font-size:.77rem}.grid .numeric{text-align:right;font-family:var(--mono);white-space:nowrap}.grid tr.active{background:var(--blue-bg)}.grid button,.chip{font:inherit;border:1px solid #b1c4be;background:white;border-radius:4px;padding:3px 6px}.grid button[aria-pressed=true],.chip[aria-pressed=true]{background:var(--blue-bg);color:var(--blue);border-color:var(--blue)}.badge{display:inline-block;font:650 .75rem var(--mono);border-radius:4px;padding:2px 5px;background:var(--tint,#edf3ed);color:var(--tone,var(--ink))}.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.sequence{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}.sequence div{padding:5px 3px;text-align:center;border-radius:3px;background:#f1f4ef;color:var(--muted);min-width:0}.sequence div span,.sequence div b{display:block}.sequence div b{font-family:var(--mono)}.sequence .seeing{background:var(--blue-bg);color:var(--blue)}.sequence .targeting{background:var(--gold-bg);color:var(--gold)}.sequence div span{font-size:.68rem}.snapshot{width:min(100%,250px);aspect-ratio:4/3;object-fit:cover;border-radius:5px;display:block}.source-bar{display:block;min-width:2px;background:#4d8d81;height:7px;border-radius:4px}.weights .name{overflow-wrap:anywhere}.note{font-size:.86rem;color:var(--muted)}details summary{cursor:pointer;font-weight:650}details p{margin-top:5px}.footer{margin-top:16px;font-size:.86rem;color:var(--muted)}
+ .batch-intro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 20px;margin:0 0 14px;padding:10px 12px 10px 32px;background:var(--blue-bg);border-radius:7px;font-size:.88rem}
+.batch-intro li::marker{font-weight:700;color:var(--blue)}
+@media(max-width:730px){.batch-intro{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:880px){.workspace{grid-template-columns:minmax(0,1fr)}.inspect-head a{display:inline}.diagram{max-width:none}.sources .node{font-size:.82rem}}
+@media(max-width:480px){.sources{grid-template-columns:repeat(2,minmax(0,1fr))}.merge.from-sources:before{left:25%;right:25%}.merge.from-sources span{display:none}.duo{grid-template-columns:minmax(0,1fr)}.sequence div span{font-size:.63rem}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style>
+.octo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 0 0 5px;
+  border-bottom: 1px solid #c3d2cc;
+}
+.octo-tabs a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #285565;
+  font-size: .91rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.octo-tabs a:hover {
+  background: #eff5f3;
+}
+.octo-tabs a[aria-current="page"] {
+  border-color: #9bb8b0;
+  background: #e7f1ed;
+  color: #173f42;
+}
+.octo-tabs a:focus-visible {
+  outline: 3px solid #527bb0;
+  outline-offset: 2px;
+}
+@media (max-width: 500px) {
+  .octo-tabs {
+    display: grid;
+    grid-template-columns: .85fr 1fr 1.25fr;
+  }
+  .octo-tabs a {
+    justify-content: center;
+    text-align: center;
+    min-height: 44px;
+    padding: 5px 3px;
+    font-size: .82rem;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+  <a href="../../index.html" style="display:inline-block;margin:0 0 12px;color:#27565b">← Paper notes</a>
+  <nav class="octo-tabs" aria-label="Octo pages">
+    <a href="index.html">Overview</a>
+    <a href="octo-diffusion-head.html">Diffusion Head</a>
+    <a href="octo-dataset-mixture.html" aria-current="page">Mixed-Robot Batches</a>
+  </nav>
+  <header class="headrow">
+    <div><h1>How Octo batches different robots</h1>
+    <p><strong>One batch can contain several robot arms. Each example comes from one episode on one robot.</strong></p></div>
+    <button class="btn primary" id="play" type="button" aria-pressed="false">▶ Play data flow</button>
+  </header>
+  <ol class="batch-intro" aria-label="How Octo builds a mixed batch">
+    <li><strong>Standardize the actions.</strong> Each dataset adapter converts its commands to the same format: three position changes, three rotation changes, and a gripper command.</li>
+    <li><strong>Build examples within each episode.</strong> Take two consecutive camera frames, the task, and the recorded moves that go with them. Keep those together as one example.</li>
+    <li><strong>Mix the finished examples.</strong> Sample and shuffle across datasets, then form the minibatch. A WidowX example can sit next to an RT-1 example, and both use the same action head.</li>
+  </ol>
+  <div class="workspace">
+    <section class="diagram" id="diagram" aria-label="Cross-dataset training flowchart">
+      <header><b>Separate dataset streams</b><small>Original schemas</small></header>
+      <div class="sources">
+        <button class="node blue" data-node="bridge"><b>Bridge</b><small>WidowX</small></button>
+        <button class="node blue" data-node="rt1"><b>Fractal</b><small>RT-1 robot</small></button>
+        <button class="node blue" data-node="jaco"><b>Jaco Play</b><small>Kinova arm</small></button>
+        <button class="node blue" data-node="table"><b>Language Table</b><small>Planar pushing</small></button>
+      </div>
+      <div class="merge from-sources" aria-hidden="true"><span></span></div>
+      <button class="node blue center" data-node="adapt"><b>Standardize each source</b><small>Camera slots + task fields + action columns</small></button>
+      <div class="arrow" aria-hidden="true"></div>
+      <button class="node gold center" data-node="normalize"><b>Normalize using source statistics</b><small>Same columns · dataset-specific mean and std</small></button>
+      <div class="arrow" aria-hidden="true"></div>
+      <button class="node blue center" data-node="windows"><b>Build windows inside each episode</b><small>Observation horizon H = 2 · action horizon Tₐ = 4</small></button>
+      <div class="break">Mix completed windows across sources</div>
+      <button class="node blue center" data-node="mix"><b>Weighted interleave + shuffle</b><small>Sample from the configured source mixture</small></button>
+      <div class="arrow" aria-hidden="true"></div>
+      <button class="node gold center" data-node="batch"><b>Minibatch → one loss</b><small>[B, H, Tₐ, Dₐ] · shared diffusion head</small></button>
+      <div class="break">Use the learned policy</div>
+      <div class="fork" aria-hidden="true"></div>
+      <div class="branches">
+        <button class="node green" data-node="control"><b>Compatible action space</b><small>Unnormalize → robot controller</small></button>
+        <button class="node green" data-node="aloha"><b>Different action space</b><small>ALOHA → new 14-D head + fine-tuning</small></button>
+      </div>
+    </section>
+    <article class="inspect" id="inspector" tabindex="-1" aria-labelledby="stage-title">
+      <div class="inspect-head"><small>Inspector</small><a href="#diagram">Back to diagram ↑</a></div>
+      <h2 id="stage-title"></h2>
+      <div class="detail" id="detail"></div>
+    </article>
+  </div>
+  <footer class="footer">
+    <p><a href="https://arxiv.org/html/2405.12213v2#S3.SS2">Octo paper, data curation</a> · <a href="https://github.com/octo-models/octo/blob/241fb3514b7c40957a86d869fecb7c7fc353f540/octo/data/oxe/oxe_standardization_transforms.py">Standardization adapters</a> · <a href="https://github.com/octo-models/octo/blob/241fb3514b7c40957a86d869fecb7c7fc353f540/octo/data/dataset.py">Mixed loader</a> · <a href="https://github.com/octo-models/octo/blob/241fb3514b7c40957a86d869fecb7c7fc353f540/examples/02_finetune_new_observation_action.py">ALOHA example</a></p>
+  </footer>
+</main>
+<script id="capture" type="application/json">{"rows":[{"id":"fractal20220817_data","sources":{"primary":"image","wrist":null},"fn":"rt1_dataset_transform","activity":3786400,"episodes":87212,"weight":0.54087122203,"mass":2047954.7950943923,"dims":7,"prob":0.16300452407721075},{"id":"kuka","sources":{"primary":"image","wrist":null},"fn":"kuka_dataset_transform","activity":2455879,"episodes":209880,"weight":0.8341046294,"mass":2048460.0431462426,"dims":7,"prob":0.1630447386944621},{"id":"bridge_dataset","sources":{"primary":"image_0","wrist":null},"fn":"bridge_dataset_transform","activity":2195527,"episodes":60064,"weight":1.0,"mass":2195527.0,"dims":7,"prob":0.174750358060111},{"id":"taco_play","sources":{"primary":"rgb_static","wrist":"rgb_gripper"},"fn":"taco_dataset_transform","activity":237798,"episodes":3603,"weight":2.0,"mass":475596.0,"dims":7,"prob":0.037854497481450484},{"id":"taco_extra","sources":{"primary":"rgb_static","wrist":"rgb_gripper"},"fn":"taco_dataset_transform","activity":55192,"episodes":514,"weight":2.0,"mass":110384.0,"dims":7,"prob":0.008785883081422953},{"id":"jaco_play","sources":{"primary":"image","wrist":"image_wrist"},"fn":"jaco_play_dataset_transform","activity":77965,"episodes":1085,"weight":1.0,"mass":77965.0,"dims":7,"prob":0.006205531367255585},{"id":"berkeley_cable_routing","sources":{"primary":"image","wrist":"wrist45_image"},"fn":"berkeley_cable_routing_dataset_transform","activity":42328,"episodes":1647,"weight":1.0,"mass":42328.0,"dims":7,"prob":0.00336904677372147},{"id":"roboturk","sources":{"primary":"front_rgb","wrist":null},"fn":"roboturk_dataset_transform","activity":187507,"episodes":1995,"weight":2.0,"mass":375014.0,"dims":7,"prob":0.02984879292195198},{"id":"nyu_door_opening_surprising_effectiveness","sources":{"primary":null,"wrist":"image"},"fn":"nyu_door_opening_dataset_transform","activity":20405,"episodes":484,"weight":1.0,"mass":20405.0,"dims":7,"prob":0.0016241116853568935},{"id":"viola","sources":{"primary":"agentview_rgb","wrist":"eye_in_hand_rgb"},"fn":"viola_dataset_transform","activity":76324,"episodes":150,"weight":2.0,"mass":152648.0,"dims":7,"prob":0.012149835851328552},{"id":"berkeley_autolab_ur5","sources":{"primary":"image","wrist":"hand_image"},"fn":"berkeley_autolab_ur5_dataset_transform","activity":97939,"episodes":1000,"weight":2.0,"mass":195878.0,"dims":7,"prob":0.015590676241329949},{"id":"toto","sources":{"primary":"image","wrist":null},"fn":"toto_dataset_transform","activity":325699,"episodes":1003,"weight":1.0,"mass":325699.0,"dims":7,"prob":0.025923624200394752},{"id":"language_table","sources":{"primary":"rgb","wrist":null},"fn":"language_table_dataset_transform","activity":7045476,"episodes":442226,"weight":0.1,"mass":704547.6000000001,"dims":7,"prob":0.05607762754472701},{"id":"stanford_hydra_dataset_converted_externally_to_rlds","sources":{"primary":"image","wrist":"wrist_image"},"fn":"stanford_hydra_dataset_transform","activity":358234,"episodes":570,"weight":2.0,"mass":716468.0,"dims":7,"prob":0.05702641759295677},{"id":"austin_buds_dataset_converted_externally_to_rlds","sources":{"primary":"image","wrist":"wrist_image"},"fn":"austin_buds_dataset_transform","activity":34112,"episodes":50,"weight":1.0,"mass":34112.0,"dims":7,"prob":0.0027151040338590717},{"id":"nyu_franka_play_dataset_converted_externally_to_rlds","sources":{"primary":"image","wrist":null},"fn":"nyu_franka_play_dataset_transform","activity":44875,"episodes":456,"weight":3.0,"mass":134625.0,"dims":7,"prob":0.010715316620493595},{"id":"furniture_bench_dataset_converted_externally_to_rlds","sources":{"primary":"image","wrist":"wrist_image"},"fn":"furniture_bench_dataset_transform","activity":3948057,"episodes":5100,"weight":0.1,"mass":394805.7,"dims":7,"prob":0.0314240897238671},{"id":"ucsd_kitchen_dataset_converted_externally_to_rlds","sources":{"primary":"image","wrist":null},"fn":"ucsd_kitchen_dataset_transform","activity":3970,"episodes":150,"weight":2.0,"mass":7940.0,"dims":7,"prob":0.000631974848406456},{"id":"austin_sailor_dataset_converted_externally_to_rlds","sources":{"primary":"image","wrist":"wrist_image"},"fn":"austin_sailor_dataset_transform","activity":353094,"episodes":240,"weight":1.0,"mass":353094.0,"dims":7,"prob":0.02810409661501627},{"id":"austin_sirius_dataset_converted_externally_to_rlds","sources":{"primary":"image","wrist":"wrist_image"},"fn":"austin_sirius_dataset_transform","activity":279939,"episodes":559,"weight":1.0,"mass":279939.0,"dims":7,"prob":0.022281411472047215},{"id":"bc_z","sources":{"primary":"image","wrist":null},"fn":"bc_z_dataset_transform","activity":6015535,"episodes":43264,"weight":0.2,"mass":1203107.0,"dims":7,"prob":0.09575986951407381},{"id":"dlr_edan_shared_control_converted_externally_to_rlds","sources":{"primary":"image","wrist":null},"fn":"dlr_edan_shared_control_dataset_transform","activity":8928,"episodes":104,"weight":1.0,"mass":8928.0,"dims":7,"prob":0.0007106135323139596},{"id":"iamlab_cmu_pickup_insert_converted_externally_to_rlds","sources":{"primary":"image","wrist":"wrist_image"},"fn":"iamlab_pick_insert_dataset_transform","activity":146241,"episodes":631,"weight":1.0,"mass":146241.0,"dims":7,"prob":0.011639878313074123},{"id":"utaustin_mutex","sources":{"primary":"image","wrist":"wrist_image"},"fn":"utaustin_mutex_dataset_transform","activity":361883,"episodes":1500,"weight":1.0,"mass":361883.0,"dims":7,"prob":0.028803646607792634},{"id":"berkeley_fanuc_manipulation","sources":{"primary":"image","wrist":"wrist_image"},"fn":"berkeley_fanuc_dataset_transform","activity":62613,"episodes":415,"weight":2.0,"mass":125226.0,"dims":7,"prob":0.009967214403847211},{"id":"cmu_stretch","sources":{"primary":"image","wrist":null},"fn":"cmu_stretch_dataset_transform","activity":25016,"episodes":135,"weight":1.0,"mass":25016.0,"dims":7,"prob":0.0019911187415284515}],"batchSize":64,"raw":{"bridge_dataset":{"values":[0.0041719,0.0164202,0.0031917,0.0022633,-0.044399,-0.0798432,1.0],"normalized":[0.4105224,1.2069873,0.2687944,0.0861607,-1.4578255,-1.0558788,1.0],"mean":[0.0002175864647142589,0.00012508298095781356,-0.00017108325846493244,-0.00016171138850040734,-0.0002524856827221811,0.00025157874915748835,0.5879484415054321],"std":[0.009632384404540062,0.013500643894076347,0.012510603293776512,0.028145212680101395,0.030282432213425636,0.07585602253675461,0.4877190887928009],"mask":[true,true,true,true,true,true,false]},"fractal20220817_data":{"values":[0.00800000037997961,0.012000000104308128,-0.003000000026077032,0.019999999552965164,0.0,-0.041999999433755875,1.0],"normalized":[0.0146288,0.0960377,0.1308999,-0.1494753,0.0437252,-0.2940503,1.0],"mean":[0.00698752561584115,0.006265821401029825,-0.012625171802937984,0.04333370178937912,-0.005756174214184284,0.0009130397229455411,0.5354204773902893],"std":[0.06921105831861496,0.05970754474401474,0.07353075593709946,0.15610410273075104,0.13164445757865906,0.1459377557039261,0.49711504578590393],"mask":[true,true,true,true,true,true,false]},"jaco_play":{"values":[0.00800000037997961,0.012000000104308128,-0.003000000026077032,0.0,0.0,0.0,1.0],"normalized":[0.0574917,0.1839139,0.0085204,0.0,0.0,0.0,1.0],"mean":[0.0009658567723818123,-0.005800798535346985,-0.003950483165681362,0.0,0.0,0.0,0.34934908151626587],"std":[0.12235051393508911,0.09678874164819717,0.11155395954847336,0.0,0.0,0.0,0.47683021426200867],"mask":[true,true,true,true,true,true,false]},"language_table":{"values":[0.00800000037997961,0.012000000104308128,0.0,0.0,0.0,0.0,1.0],"normalized":[0.260289,0.29696,0.0,0.0,0.0,0.0,1.0],"mean":[0.00014891750470269471,-0.0005636686109937727,0.0,0.0,0.0,0.0,1.0],"std":[0.030162937939167023,0.04230760037899017,0.0,0.0,0.0,0.0,0.0],"mask":[true,true,true,true,true,true,false]}},"bridgeFrame":"data:image/jpeg;base64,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","bridgeLogged":[-2.2700000045006163e-05,0.017666799947619438,0.0008574000094085932,0.04746619984507561,0.011197599582374096,-0.052167899906635284,1.0],"bridgeStates":[[0.22297680377960205,0.029337400570511818,0.04380889981985092,-0.09354860335588455,-0.025073599070310593,1.0111290216445923,0.9994885921478271],[0.2271486073732376,0.04575759917497635,0.04700059816241264,-0.09128540009260178,-0.06947260349988937,0.9312859177589417,0.9994885921478271]],"aloha":[0.0008989999769255519,-0.8135039806365967,1.2347559928894043,0.0037799999117851257,-0.4162600040435791,1.3977609872817993,0.8899999856948853,0.3146269917488098,-0.43106499314308167,0.8092060089111328,-0.24616800248622894,0.6814919710159302,0.4636029899120331,0.9888889789581299]}</script>
+<script>
+"use strict";
+const d=JSON.parse(document.getElementById("capture").textContent);
+const $=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const box=(tone,title,copy)=>`<div class="box ${tone}"><h3>${title}</h3><p>${copy}</p></div>`;
+const code=v=>`<code class="code">${v}</code>`;
+const fmt=v=>Number(v).toFixed(5);
+const fnum=v=>Number(v).toLocaleString("en-US");
+const idx=Object.fromEntries(d.rows.map(x=>[x.id,x]));
+const channels=["dx","dy","dz","droll","dpitch","dyaw","gripper"];
+const sources={
+  bridge_dataset:{name:"Bridge / WidowX", colors:"blue", raw:"Real local record, step 12. The downloaded export stores world_vector, rotation_delta, open_gripper and measured end-effector pose. The adapter in the checkpoint expects a packed action, so the lab packs those fields first.",
+    change:"The Bridge adapter uses observed pose[t+1] − pose[t] for the six motion values and binarizes the gripper column. The measured y delta at this step is +0.01642 m."},
+  fractal20220817_data:{name:"Fractal / RT-1", colors:"green",raw:"Illustrative input through the real adapter. world_vector = [0.008, 0.012, −0.003], rotation_delta = [0.020, 0, −0.042]. The gripper log uses relative commands.",
+    change:"Keep the three translation and three rotation deltas. Convert the relative gripper sequence to an absolute open/closed sequence. The adapter emits 1 for open and 0 for closed."},
+  jaco_play:{name:"Jaco Play / Kinova", colors:"blue",raw:"Illustrative input through the real adapter. world_vector = [0.008, 0.012, −0.003]. The gripper log uses relative commands.",
+    change:"Keep the XYZ deltas, set the three rotation columns to zero and convert the gripper sequence to open/closed. In this adapter the zero rotation values are part of the emitted label."},
+  language_table:{name:"Language Table / planar pushing", colors:"gold",raw:"Illustrative input through the real adapter. The raw action is a 2-D tabletop motion [0.008, 0.012].",
+    change:"Keep dx and dy, put zero in dz and all rotation columns, and set the gripper column to 1. The resulting vector fits the same seven-slot interface."},
+  kuka:{name:"KUKA",colors:"green"}
+};
+const sourceNodes={bridge:"bridge_dataset",rt1:"fractal20220817_data",jaco:"jaco_play",table:"language_table"};
+const label=id=>sources[id]?.name||id.replaceAll("_"," ");
+const state={stage:"batch",source:"bridge_dataset",row:0,slot:1,channel:1,examples:[
+    {source:"bridge_dataset",ep:"A",t:12},
+    {source:"fractal20220817_data",ep:"B",t:27},
+    {source:"bridge_dataset",ep:"C",t:8},
+    {source:"jaco_play",ep:"D",t:19},
+    {source:"language_table",ep:"E",t:6},
+    {source:"fractal20220817_data",ep:"B",t:11}
+]};
+let timer=null;
+const stages = {
+  bridge:["Bridge’s recorded action",()=>adapter("bridge_dataset")],
+  rt1:["RT-1’s raw action dictionary",()=>adapter("fractal20220817_data")],
+  jaco:["Jaco’s translation-only action",()=>adapter("jaco_play")],
+  table:["Language Table’s planar action",()=>adapter("language_table")],
+  adapt:["One schema before the datasets mix",adapt],
+  normalize:["One action scale per dataset",normalize],
+  windows:["A window belongs to one episode",windows],
+  mix:["How Octo chooses data from the mixture",mix],
+  batch:["What’s inside a mixed minibatch?",batch],
+  control:["Same motion request, different controllers",control],
+  aloha:["ALOHA uses a different action head",aloha]
+};
+function adapter(id){
+  const s=sources[id], x=idx[id];
+  const photo=id==="bridge_dataset"?`<figure><img class="snapshot" src="${d.bridgeFrame}" alt="Camera frame from the Bridge demonstration"><figcaption class="quiet">Local Bridge demonstration, frame 12</figcaption></figure>`:"";
+  return photo+box("blue","Source record",esc(s.raw))+
+    (id==="bridge_dataset"?vector([d.bridgeLogged],["Logged command"],"Raw command packed in the lab",false):"")+
+    box("gold","What the source adapter does",esc(s.change))+
+    vector([d.raw[id].values],["Adapter output"],"Standardized action before normalization",false)+
+    `<p class="note">Configured primary camera field ${code(x.sources.primary||"absent")} · wrist camera field ${code(x.sources.wrist||"absent")}.</p>`;
+}
+function vector(rows, names, heading, clickable=true){
+  return `<div class="scroll"><table class="grid"><caption>${heading}</caption><thead><tr><th scope="col">Action</th>${channels.map(c=>`<th scope="col" class="numeric">${c}</th>`).join("")}</tr></thead><tbody>
+    ${rows.map((row,i)=>`<tr><th scope="row">${names[i]}</th>${row.map((v,j)=>`<td class="numeric">${clickable?`<button data-channel="${j}" aria-pressed="${j===state.channel}">${fmt(v)}</button>`:fmt(v)}</td>`).join("")}</tr>`).join("")}
+    </tbody></table></div>`;
+}
+function adapt(){
+  return box("","Curate a compatible mixture","Open X-Embodiment contains more action formats than this checkpoint uses. Octo selects datasets with image observations and compatible end-effector actions, then standardizes the selected sources.")+
+    box("blue","Camera slots","A source config maps its own field names to image_primary and image_wrist. Missing cameras are padded, with a mask marking their tokens absent. For example, Bridge maps image_0 to primary and has no wrist camera in this config.")+
+    box("blue","Task inputs","Text is mapped to a shared instruction field. The pretraining pipeline can relabel a future frame as a goal image, which supplies a task cue for demonstrations without usable text.")+
+    box("gold","Action columns",`Each adapter produces ${code("[dx, dy, dz, droll, dpitch, dyaw, gripper]")}. These coordinates describe end-effector motion and a gripper request. Choose one of the four source boxes to inspect the mapping.`)+
+    `<details><summary>Action padding and masks</summary><p>The generic loader can pad an already compatible vector and mark its padded dimensions invalid for the loss. Source adapters can also emit meaningful defaults before padding. For example, Jaco supplies zero rotation and already has seven columns. Those zeros remain targets. A fourteen-value joint action cannot be inserted into a seven-value head by padding.</p></details>`;
+}
+function normalize(){
+  const r=d.raw[state.source], j=state.channel;
+  return `<div class="tools"><label for="source-normalize">Dataset</label><select id="source-normalize">${Object.keys(d.raw).map(id=>`<option value="${id}"${id===state.source?" selected":""}>${label(id)}</option>`).join("")}</select></div>`+
+    vector([r.values,r.normalized],["Standardized","Normalized"],"One source-specific transform · select a channel")+
+    box("gold",channels[j],r.mask[j]?`(${fmt(r.values[j])} − mean ${fmt(r.mean[j])}) ÷ (std ${fmt(r.std[j])} + 10⁻⁸) = ${fmt(r.normalized[j])}.`:"The gripper value passes through the normalization step unchanged.")+
+    `<p class="note">Means and standard deviations come from the released checkpoint. Bridge uses the captured step. Other selectable rows use the illustrative inputs shown in their source boxes.</p>`;
+}
+function windows(){
+  return box("blue","Choose an endpoint inside one episode","For a window ending at robot time t, use frames t−1 and t. The causal transformer produces one action readout at each frame position.")+
+    box("gold","Gather labels from the same recording",`The earlier prediction starts at t−1 and covers moves t−1 through t+2. The latest prediction starts at t and covers moves t through t+3. The resulting target is ${code("[H, Tₐ, Dₐ] = [2, 4, 7]")} for one batch example.`)+
+    box("","Only completed windows get shuffled","The loader keeps each window’s frames, task, and targets together. The next row of the minibatch can come from a different recording or robot. Select Minibatch to inspect that boundary.");
+}
+function mix(){
+  const sorted=Array.from(d.rows).sort((a,b)=>b.prob-a.prob);
+  return box("blue","Sample sources, then shuffle the window stream",
+    "The loader builds windows within each source, flattens trajectories to windows, samples the dataset streams using weights, and shuffles before forming batches.")+
+    `<p class="math">P(source i) = (configured weightᵢ × transitionsᵢ) / Σ(weight × transitions)</p>
+    <div class="scroll"><table class="grid weights"><caption>Calculated from the checkpoint’s ${d.rows.length} configured dataset entries</caption><thead><tr><th>Source</th><th class="numeric">Transitions</th><th class="numeric">Weight</th><th class="numeric">Sampling share</th></tr></thead><tbody>
+    ${sorted.map(x=>`<tr><th scope="row" class="name">${esc(label(x.id))}</th><td class="numeric">${fnum(x.activity)}</td><td class="numeric">${x.weight.toFixed(3)}</td><td class="numeric">${(100*x.prob).toFixed(2)}%<i class="source-bar" aria-hidden="true" style="width:${100*x.prob/sorted[0].prob}%"></i></td></tr>`).join("")}</tbody></table></div>
+    <p class="note">These are expected source proportions using the saved transition counts and config. The exact composition of an individual minibatch is random. The paper reports 25 datasets for its original mixture.</p>`;
+}
+function windowRecord(){
+  const x=state.examples[state.row], t=x.t, h=state.slot, start=t-1+h;
+  return `<div class="box blue"><h3>One window · b=${state.row}</h3><p>${esc(label(x.source))} · episode ${x.ep}. Input frames ${t-1} and ${t}. Both frames belong to this same episode.</p></div>
+   <div class="tools" aria-label="Choose the history slot">
+     <button class="chip" data-slot="0" aria-pressed="${h===0}">Frame ${t-1} · h=0</button>
+     <button class="chip" data-slot="1" aria-pressed="${h===1}">Frame ${t} · h=1</button>
+   </div>
+   <div class="sequence" aria-label="Frames visible to this readout">${Array.from({length:5},(_,n)=>{
+     const step=t-1+n, yes=step<=start;
+     return `<div class="${yes?"seeing":""}"><b>${step}</b><span>${yes?"Frame seen":""}</span></div>`;
+   }).join("")}</div>
+   <div class="sequence" aria-label="Actions used as labels">${Array.from({length:5},(_,n)=>{
+     const step=t-1+n, yes=step>=start&&step<start+4;
+     return `<div class="${yes?"targeting":""}"><b>${step}</b><span>${yes?"Action label":""}</span></div>`;
+   }).join("")}</div>`;
+}
+function batch(){
+  return `<p class="lead">Each row is one training example. Adjacent rows can be far apart in time, come from different episodes, or use different arms. Select a row to see what stays together inside it.</p>
+    <div class="tools"><button class="btn" id="draw">Draw another minibatch</button><span class="note">Illustration with B = 6 · checkpoint config B = ${d.batchSize}</span></div>
+    <div class="scroll"><table class="grid"><caption>Source and episode membership</caption><thead><tr><th>Batch index</th><th>Dataset / arm</th><th>Episode</th><th>Camera frames</th></tr></thead><tbody>
+    ${state.examples.map((r,i)=>`<tr class="${state.row===i?"active":""}"><th scope="row"><button data-row="${i}" aria-pressed="${state.row===i}">b=${i}</button></th><td>${esc(label(r.source))}</td><td>${r.ep}</td><td>${r.t-1}, ${r.t}</td></tr>`).join("")}
+    </tbody></table></div>`+windowRecord()+
+    `<div class="box gold"><h3>One forward pass and one batch loss</h3><p>Every source has been mapped to the same seven action columns by this point. Stack the action targets into ${code("[B, H, Tₐ, Dₐ]")} = ${code("[6, 2, 4, 7]")}. The same action head processes every row. The optimizer reduces the valid noise errors across the batch. The loader uses the dataset ID for processing and sampling. The training code removes it before calling the model.</p></div>
+    <p class="note">The listed episode letters and frame indices illustrate grouping. “Draw another minibatch” samples source names from the checkpoint proportions and generates illustrative episode IDs and window times.</p>`;
+}
+function control(){
+  return box("green","Common policy output","The head predicts four seven-value actions. At deployment, inverse normalization uses the statistics for the target setup. Each action asks for a motion of the end effector and a gripper state.")+
+    box("blue","Robot-specific execution","A WidowX and a UR5 can interpret the same kind of Cartesian motion request while using different joints, kinematics, controller gains, and action limits. The robot’s controller or IK layer maps that request to native actuation.")+
+    box("","Sensors condition the policy","The policy receives the available camera history and the task. The common action interface is why compatible arms can share the same output head.");
+}
+function aloha(){
+  const segments=["Left arm · 6 joint positions + gripper","Right arm · 6 joint positions + gripper"];
+  return `<div class="duo"><div class="box blue"><h3>Pretrained action head</h3><p>${code("4 × 7")} end-effector actions, diffusion loss.</p></div>
+    <div class="box green"><h3>ALOHA simulation fine-tuning example</h3><p>${code("50 × 14")} joint and gripper targets, L1 loss.</p></div></div>
+    <div class="box"><h3>One real ALOHA action from the local simulation dataset</h3>${segments.map((n,i)=>`<p>${n}<br><span class="math">[${d.aloha.slice(i*7,(i+1)*7).map(v=>v.toFixed(3)).join(", ")}]</span></p>`).join("")}</div>`+
+    box("blue","Transfer the backbone and adapt the interfaces","The example reuses compatible pretrained weights. It adds a proprioception tokenizer and initializes a new 14-dimensional action head, then fine-tunes on ALOHA demonstrations.")+
+    `<p class="note">This is the repository’s ALOHA simulation example. The paper reports a separate real-robot ALOHA setup with a 64-action prediction horizon.</p>`;
+}
+function draw(){
+  const letters="ABCDEFGH";
+  state.examples=Array.from({length:6},()=>{
+    let remaining=Math.random();
+    const choice=d.rows.find(row=>(remaining-=row.prob)<=0)||d.rows.at(-1);
+    return {source:choice.id,ep:letters[Math.floor(Math.random()*letters.length)],t:4+Math.floor(Math.random()*23)};
+  });
+  state.row=0;state.slot=1;
+}
+function render(){
+  const [title,detail]=stages[state.stage];
+  $("stage-title").textContent=title;
+  $("detail").innerHTML=detail();
+  document.querySelectorAll("[data-node]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.node===state.stage)));
+}
+function stop(){
+  clearInterval(timer);
+  timer=null;
+  $("play").textContent="▶ Play data flow";
+  $("play").setAttribute("aria-pressed","false");
+}
+$("diagram").addEventListener("click",event=>{
+  const button=event.target.closest("[data-node]");
+  if(!button)return;
+  stop();
+  state.stage=button.dataset.node;
+  if(sourceNodes[state.stage])state.source=sourceNodes[state.stage];
+  render();
+  if(matchMedia("(max-width:880px)").matches){
+    $("inspector").focus({preventScroll:true});
+    $("inspector").scrollIntoView({block:"start"});
+  }
+});
+$("detail").addEventListener("click",event=>{
+  const b=event.target.closest("button");
+  if(!b)return;
+  stop();
+  if(b.id==="draw"){
+    draw();
+    render();
+    $("draw").focus();
+  }else{
+    const entries=[["row","row"],["slot","slot"],["channel","channel"]];
+    const entry=entries.find(([key])=>b.dataset[key]!==undefined);
+    if(!entry)return;
+    const [attribute,key]=entry;
+    const value=Number(b.dataset[attribute]);
+    state[key]=value;
+    render();
+    $("detail").querySelector(`[data-${attribute}="${value}"]`)?.focus();
+  }
+});
+$("detail").addEventListener("change",event=>{
+  if(event.target.id!=="source-normalize")return;
+  stop();
+  state.source=event.target.value;
+  render();
+  $("source-normalize").focus();
+});
+$("play").addEventListener("click",()=>{
+  if(timer!==null){stop();return;}
+  const flow=["bridge","adapt","normalize","windows","mix","batch","control","aloha"];
+  let n=0;
+  state.source="bridge_dataset";
+  state.stage=flow[n];
+  render();
+  $("play").textContent="Stop data flow";
+  $("play").setAttribute("aria-pressed","true");
+  timer=setInterval(()=>{
+    n++;
+    if(n===flow.length){stop();return;}
+    state.stage=flow[n];
+    render();
+  },3300);
+});
+render();
+</script>
+</body>
+</html>
